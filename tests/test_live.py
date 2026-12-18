@@ -122,3 +122,43 @@ def test_vercel_handler_module_exposes_handler():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert hasattr(module, "handler")
+
+
+def _start_handler_server():
+    import importlib.util
+    import threading
+    from http.server import ThreadingHTTPServer
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "api" / "live.py"
+    spec = importlib.util.spec_from_file_location("vercel_live_server", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), module.handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
+
+
+def test_handler_requires_mountain_and_elevation():
+    import requests
+
+    server = _start_handler_server()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}/api/live"
+        missing = requests.get(f"{base}?elevation=5000", timeout=5)
+        assert missing.status_code == 400
+        assert missing.json()["error"] == "missing_mountain"
+        assert missing.json()["availableMountains"] == ["jade-dragon"]
+        assert missing.headers["Access-Control-Allow-Origin"] == "*"
+
+        missing_elevation = requests.get(f"{base}?mountain=jade-dragon", timeout=5)
+        assert missing_elevation.status_code == 400
+        assert missing_elevation.json()["error"] == "invalid_elevation"
+
+        unknown_mountain = requests.get(f"{base}?mountain=unknown&elevation=5000", timeout=5)
+        assert unknown_mountain.status_code == 404
+        assert unknown_mountain.json()["error"] == "unknown_mountain"
+    finally:
+        server.shutdown()
+        server.server_close()

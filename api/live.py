@@ -17,7 +17,22 @@ from mlf.live import LIVE_CACHE_SECONDS, build_live_payload  # noqa: E402
 class handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         query = parse_qs(urlparse(self.path).query)
-        mountain_id = (query.get("mountain") or ["jade-dragon"])[0]
+        config = load_config()
+        available_mountains = [item["id"] for item in config["mountains"]]
+
+        mountain_id = (query.get("mountain") or [""])[0].strip()
+        if not mountain_id:
+            self._send(
+                400,
+                {
+                    "error": "missing_mountain",
+                    "message": "mountain is required",
+                    "availableMountains": available_mountains,
+                },
+                cache_seconds=0,
+            )
+            return
+
         elevation_raw = (query.get("elevation") or [""])[0]
         try:
             elevation = int(elevation_raw)
@@ -29,10 +44,17 @@ class handler(BaseHTTPRequestHandler):
             )
             return
 
-        config = load_config()
         mountain = next((item for item in config["mountains"] if item["id"] == mountain_id), None)
         if mountain is None:
-            self._send(404, {"error": "unknown_mountain", "mountain": mountain_id}, cache_seconds=0)
+            self._send(
+                404,
+                {
+                    "error": "unknown_mountain",
+                    "mountain": mountain_id,
+                    "availableMountains": available_mountains,
+                },
+                cache_seconds=0,
+            )
             return
 
         status, payload = build_live_payload(mountain, elevation)
