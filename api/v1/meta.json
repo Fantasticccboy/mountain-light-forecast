@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "1.0",
+  "runId": "20261218T0547Z",
+  "generatedAt": "2026-12-18T05:47:34Z",
+  "retentionDays": 15,
+  "sources": {
+    "ecmwf": {
+      "status": "ok",
+      "mountains": {
+        "jade-dragon": "ok",
+        "meili": "ok"
+      },
+      "errors": []
+    },
+    "mountainForecast": {
+      "status": "ok",
+      "mountains": {
+        "jade-dragon": "ok",
+        "meili": "ok"
+      },
+      "errors": []
+    }
+  },
+  "mountains": [
+    "jade-dragon",
+    "meili"
+  ],
+  "endpoints": {
+    "meta": "api/v1/meta.json",
+    "mountains": "api/v1/mountains.json",
+    "historyIndex": "api/v1/history/index.json"
+  }
+}

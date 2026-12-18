@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1.0",
+  "runId": "20261218T0547Z",
+  "generatedAt": "2026-12-18T05:47:34Z",
+  "mountain": {
+    "id": "jade-dragon",
+    "name": "玉龙雪山",
+    "nameEn": "Jade Dragon Snow Mountain",
+    "latitude": 27.1,
+    "longitude": 100.18,
+    "summitElevationM": 5596,
+    "timezone": "Asia/Shanghai"
+  },
+  "elevations": [
+    {
+      "elevationM": 2000,
+      "ecmwf": "ok",
+      "mountainForecast": "ok",
+      "dataUrl": "api/v1/mountains/jade-dragon/levels/2000.json"
+    },
+    {
+      "elevationM": 2500,
+      "ecmwf": "ok",
+      "mountainForecast": "not_available",
+      "dataUrl": "api/v1/mountains/jade-dragon/levels/2500.json"
+    },
+    {
+      "elevationM": 3000,
+      "ecmwf": "ok",
+      "mountainForecast": "ok",
+      "dataUrl": "api/v1/mountains/jade-dragon/levels/3000.json"
+    },
+    {
+      "elevationM": 3500,
+      "ecmwf": "ok",
+      "mountainForecast": "not_available",
+      "dataUrl": "api/v1/mountains/jade-dragon/levels/3500.json"
+    },
+    {
+      "elevationM": 4000,
+      "ecmwf": "ok",
+      "mountainForecast": "ok",
+      "dataUrl": "api/v1/mountains/jade-dragon/levels/4000.json"
+    },
+    {
+      "elevationM": 4500,
+      "ecmwf": "ok",
+      "mountainForecast": "not_available",
+      "dataUrl": "api/v1/mountains/jade-dragon/levels/4500.json"
+    },
+    {
+      "elevationM": 5000,
+      "ecmwf": "ok",
+      "mountainForecast": "ok",
+      "dataUrl": "api/v1/mountains/jade-dragon/levels/5000.json"
+    },
+    {
+      "elevationM": 5500,
+      "ecmwf": "ok",
+      "mountainForecast": "not_available",
+      "dataUrl": "api/v1/mountains/jade-dragon/levels/5500.json"
+    },
+    {
+      "elevationM": 5596,
+      "ecmwf": "ok",
+      "mountainForecast": "ok",
+      "dataUrl": "api/v1/mountains/jade-dragon/levels/5596.json"
+    }
+  ]
+}

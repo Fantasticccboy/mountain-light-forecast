@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1.0",
+  "runId": "20261218T0547Z",
+  "generatedAt": "2026-12-18T05:47:34Z",
+  "mountains": [
+    {
+      "id": "jade-dragon",
+      "name": "玉龙雪山",
+      "nameEn": "Jade Dragon Snow Mountain",
+      "latitude": 27.1,
+      "longitude": 100.18,
+      "summitElevationM": 5596,
+      "timezone": "Asia/Shanghai",
+      "elevations": {
+        "ecmwf": [
+          2000,
+          2500,
+          3000,
+          3500,
+          4000,
+          4500,
+          5000,
+          5500,
+          5596
+        ],
+        "mountainForecast": [
+          2000,
+          3000,
+          4000,
+          5000,
+          5596
+        ]
+      },
+      "overviewUrl": "api/v1/mountains/jade-dragon.json"
+    },
+    {
+      "id": "meili",
+      "name": "梅里雪山",
+      "nameEn": "Meili Snow Mountain",
+      "latitude": 28.438,
+      "longitude": 98.683,
+      "summitElevationM": 6740,
+      "timezone": "Asia/Shanghai",
+      "elevations": {
+        "ecmwf": [
+          2000,
+          2500,
+          3000,
+          3500,
+          4000,
+          4500,
+          5000,
+          5500,
+          6000,
+          6500,
+          6740
+        ],
+        "mountainForecast": [
+          2000,
+          3000,
+          4000,
+          5000,
+          6000,
+          6740
+        ]
+      },
+      "overviewUrl": "api/v1/mountains/meili.json"
+    }
+  ]
+}
