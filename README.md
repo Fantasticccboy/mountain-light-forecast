@@ -91,7 +91,8 @@ GET /api/v2/samples?mountain=meili&samples=valley&models=ecmwf_ifs025&format=ai&
 - 默认使用已启用的四个确定性模型，`models` 可用于指定子集；每次采样点数×模型数最多为 8
 - `format` 支持 `full` 和 `ai`，默认 `full`；`forecast_days` 为 1–10，默认 7；`pressure_levels=false` 可关闭气压层
 - 响应在 `data_by_sample` 下再按 `data_by_model` 分组，包含坐标/海拔来源、实际网格、返回海拔和逐模型重复网格标记
-- 单项上游失败会返回部分成功数据和错误清单；全部失败返回 502；成功缓存 10 分钟
+- 上游并发上限为 4；遇到 429 最多按 `Retry-After` 重试一次，等待时间超出重试预算时保留错误
+- 单项上游失败会返回部分成功数据和错误清单；全部失败返回 502；仅完整成功响应缓存 10 分钟
 - `valley` 当前代表明永河下游候选点，来源资料未确认其位于澜沧江主河道
 
 ## 开发

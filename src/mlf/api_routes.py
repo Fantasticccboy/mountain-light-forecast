@@ -14,6 +14,10 @@ from mlf.models import MODEL_REGISTRY, ModelError, ModelFetchError, fetch_model_
 V2_CACHE_SECONDS = 600
 MAX_MODELS_PER_REQUEST = 4
 MAX_SAMPLE_MODEL_REQUESTS = 8
+MAX_SAMPLE_CONCURRENCY = 4
+SAMPLE_MODEL_TIMEOUT_SECONDS = 3
+SAMPLE_429_RETRY_ATTEMPTS = 1
+SAMPLE_MAX_RETRY_AFTER_SECONDS = 1.0
 AI_HOURLY_FIELDS = {
     "cloud_cover",
     "cloud_cover_low",
@@ -203,7 +207,17 @@ def _ai_model_view(source: dict) -> dict:
     }
 
 
-def _fetch_v2_model(mountain: dict, model_id: str, elevation_m: int, forecast_days: int, include_pressure: bool) -> dict:
+def _fetch_v2_model(
+    mountain: dict,
+    model_id: str,
+    elevation_m: int,
+    forecast_days: int,
+    include_pressure: bool,
+    *,
+    timeout: float = 6,
+    retry_429_attempts: int = 0,
+    max_retry_after_seconds: float = 0.5,
+) -> dict:
     try:
         return fetch_model_forecast(
             mountain,
@@ -211,6 +225,9 @@ def _fetch_v2_model(mountain: dict, model_id: str, elevation_m: int, forecast_da
             elevation_m=elevation_m,
             forecast_days=forecast_days,
             include_pressure_levels=include_pressure,
+            timeout=timeout,
+            retry_429_attempts=retry_429_attempts,
+            max_retry_after_seconds=max_retry_after_seconds,
         )
     except Exception as exc:  # noqa: BLE001 - preserve successful models when one source fails
         return {
@@ -425,7 +442,7 @@ def v2_samples_response(query_string: str) -> tuple[int, dict[str, str], bytes]:
     include_pressure = _first(query, "pressure_levels", "true").lower() not in {"0", "false", "no"}
 
     fetched = {}
-    with ThreadPoolExecutor(max_workers=min(MAX_SAMPLE_MODEL_REQUESTS, requested_count)) as executor:
+    with ThreadPoolExecutor(max_workers=min(MAX_SAMPLE_CONCURRENCY, requested_count)) as executor:
         futures = {}
         for sample_id in sample_ids:
             sample = samples_by_id[sample_id]
@@ -443,6 +460,9 @@ def v2_samples_response(query_string: str) -> tuple[int, dict[str, str], bytes]:
                     sample["elevationM"],
                     forecast_days,
                     include_pressure,
+                    timeout=SAMPLE_MODEL_TIMEOUT_SECONDS,
+                    retry_429_attempts=SAMPLE_429_RETRY_ATTEMPTS,
+                    max_retry_after_seconds=SAMPLE_MAX_RETRY_AFTER_SECONDS,
                 )
                 futures[future] = (sample_id, model_id)
         for future in as_completed(futures):
@@ -520,5 +540,5 @@ def v2_samples_response(query_string: str) -> tuple[int, dict[str, str], bytes]:
     return build_json_response(
         http_status,
         payload,
-        cache_seconds=V2_CACHE_SECONDS if successes else 0,
+        cache_seconds=V2_CACHE_SECONDS if status == "ok" else 0,
     )

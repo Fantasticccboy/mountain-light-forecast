@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+import time
 
 import requests
 
@@ -127,6 +129,29 @@ class ModelError(ValueError):
 class ModelFetchError(RuntimeError):
     """Raised when an Open-Meteo model request fails or returns invalid data."""
 
+    def __init__(self, message: str, *, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def _retry_after_delay(response, maximum_seconds: float) -> float | None:
+    retry_after = getattr(response, "headers", {}).get("Retry-After")
+    if retry_after is None:
+        delay = 0.25
+    else:
+        try:
+            delay = float(retry_after)
+        except (TypeError, ValueError):
+            try:
+                retry_at = parsedate_to_datetime(retry_after)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
+            except (TypeError, ValueError, OverflowError):
+                delay = 0.25
+    delay = max(0.0, delay)
+    return delay if delay <= maximum_seconds else None
+
 
 def list_models(*, enabled_only: bool = False) -> list[dict]:
     models = []
@@ -192,7 +217,9 @@ def fetch_model_forecast(
     forecast_days: int = 7,
     include_pressure_levels: bool = True,
     session: requests.Session | None = None,
-    timeout: int = 6,
+    timeout: float = 6,
+    retry_429_attempts: int = 0,
+    max_retry_after_seconds: float = 0.5,
 ) -> dict:
     """Fetch one model at one point and attach provenance and capability metadata."""
     model = MODEL_REGISTRY.get(model_id)
@@ -206,12 +233,29 @@ def fetch_model_forecast(
         params["elevation"] = elevation_m
 
     http = session or requests.Session()
-    try:
-        response = http.get(OPEN_METEO_FORECAST_URL, params=params, timeout=timeout)
-        response.raise_for_status()
-        payload = response.json()
-    except (requests.RequestException, ValueError) as exc:
-        raise ModelFetchError(f"Open-Meteo {model_id} request failed: {exc}") from exc
+    payload = None
+    for attempt in range(max(0, retry_429_attempts) + 1):
+        try:
+            response = http.get(OPEN_METEO_FORECAST_URL, params=params, timeout=timeout)
+        except requests.RequestException as exc:
+            raise ModelFetchError(f"Open-Meteo {model_id} request failed: {exc}") from exc
+
+        if response.status_code == 429 and attempt < retry_429_attempts:
+            delay = _retry_after_delay(response, max_retry_after_seconds)
+            if delay is not None:
+                time.sleep(delay)
+                continue
+
+        try:
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            status_code = response.status_code if isinstance(exc, requests.HTTPError) else None
+            raise ModelFetchError(
+                f"Open-Meteo {model_id} request failed: {exc}",
+                status_code=status_code,
+            ) from exc
+        break
 
     if not isinstance(payload, dict) or payload.get("error"):
         reason = payload.get("reason", "invalid response") if isinstance(payload, dict) else "invalid response"

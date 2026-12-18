@@ -1,5 +1,7 @@
 import importlib.util
 import json
+import threading
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -214,7 +216,7 @@ def test_v2_samples_isolates_failures_and_returns_502_when_every_fetch_fails():
                 "hourly": {"time": ["t"]}, "missing_fields": {}}
 
     with patch("mlf.api_routes.fetch_model_forecast", side_effect=fetch):
-        status, _, body = _call(
+        status, headers, body = _call(
             "/api/v2/samples",
             "mountain=meili&samples=feilaisi,kawagebo&models=ecmwf_ifs025",
         )
@@ -222,6 +224,7 @@ def test_v2_samples_isolates_failures_and_returns_502_when_every_fetch_fails():
     assert body["status"] == "partial"
     assert body["data_by_sample"]["kawagebo"]["data_by_model"]["ecmwf_ifs025"]["status"] == "error"
     assert body["errors"][0]["sample"] == "kawagebo"
+    assert headers["Cache-Control"] == "no-store"
 
     with patch("mlf.api_routes.fetch_model_forecast", side_effect=RuntimeError("offline")):
         status, headers, body = _call(
@@ -231,6 +234,32 @@ def test_v2_samples_isolates_failures_and_returns_502_when_every_fetch_fails():
     assert status.startswith("502")
     assert body["status"] == "error"
     assert headers["Cache-Control"] == "no-store"
+
+
+def test_v2_samples_limits_concurrent_upstream_requests_to_four():
+    lock = threading.Lock()
+    active = 0
+    maximum_active = 0
+
+    def fetch(mountain, model_id, **kwargs):
+        nonlocal active, maximum_active
+        with lock:
+            active += 1
+            maximum_active = max(maximum_active, active)
+        time.sleep(0.03)
+        with lock:
+            active -= 1
+        return {"status": "ok", "model": model_id, "hourly": {"time": ["t"]}, "missing_fields": {}}
+
+    with patch("mlf.api_routes.fetch_model_forecast", side_effect=fetch):
+        status, _, body = _call(
+            "/api/v2/samples",
+            "mountain=meili&samples=feilaisi,kawagebo&format=full",
+        )
+
+    assert status.startswith("200")
+    assert body["status"] == "ok"
+    assert maximum_active <= 4
 
 
 def test_v2_samples_rejects_invalid_requests_before_fetching():

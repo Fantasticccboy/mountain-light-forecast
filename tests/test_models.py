@@ -1,4 +1,7 @@
+from unittest.mock import patch
+
 import pytest
+import requests
 
 from mlf.models import (
     MODEL_REGISTRY,
@@ -9,20 +12,20 @@ from mlf.models import (
     missing_field_reasons,
     ModelFetchError,
 )
-import requests
 
 
 MOUNTAIN = {"latitude": 28.438, "longitude": 98.683, "timezone": "Asia/Shanghai"}
 
 
 class FakeResponse:
-    def __init__(self, payload, status_code=200):
+    def __init__(self, payload, status_code=200, headers=None):
         self.payload = payload
         self.status_code = status_code
+        self.headers = headers or {}
 
     def raise_for_status(self):
         if self.status_code >= 400:
-            raise requests.HTTPError(f"HTTP {self.status_code}")
+            raise requests.HTTPError(f"HTTP {self.status_code}", response=self)
 
     def json(self):
         return self.payload
@@ -36,6 +39,16 @@ class FakeSession:
     def get(self, url, params=None, timeout=None):
         self.calls.append({"url": url, "params": params, "timeout": timeout})
         return self.response
+
+
+class FakeSequenceSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append({"url": url, "params": params, "timeout": timeout})
+        return self.responses.pop(0)
 
 
 def test_registry_lists_deterministic_models_and_keeps_later_models_optional():
@@ -127,4 +140,67 @@ def test_fetch_model_forecast_marks_disabled_pressure_fields_as_not_requested():
 def test_fetch_model_forecast_wraps_upstream_failures():
     with pytest.raises(ModelFetchError, match="request failed"):
         fetch_model_forecast(MOUNTAIN, "ecmwf_ifs", session=FakeSession(FakeResponse({}, 503)))
+
+
+def test_fetch_model_forecast_retries_one_429_after_retry_after_and_succeeds():
+    payload = {
+        "hourly_units": {"time": "iso8601"},
+        "hourly": {"time": ["2026-12-18T00:00"]},
+    }
+    session = FakeSequenceSession(
+        [
+            FakeResponse({}, 429, headers={"Retry-After": "0.25"}),
+            FakeResponse(payload),
+        ]
+    )
+
+    with patch("time.sleep") as sleep:
+        result = fetch_model_forecast(
+            MOUNTAIN,
+            "ecmwf_ifs",
+            session=session,
+            retry_429_attempts=1,
+            max_retry_after_seconds=0.5,
+        )
+
+    assert result["status"] == "ok"
+    assert len(session.calls) == 2
+    sleep.assert_called_once_with(0.25)
+
+
+def test_fetch_model_forecast_skips_429_retry_when_retry_after_exceeds_budget():
+    session = FakeSequenceSession([FakeResponse({}, 429, headers={"Retry-After": "2"})])
+
+    with pytest.raises(ModelFetchError) as exc_info:
+        fetch_model_forecast(
+            MOUNTAIN,
+            "ecmwf_ifs",
+            session=session,
+            retry_429_attempts=1,
+            max_retry_after_seconds=0.5,
+        )
+
+    assert exc_info.value.status_code == 429
+    assert len(session.calls) == 1
+
+
+def test_fetch_model_forecast_retries_only_once_for_repeated_429():
+    session = FakeSequenceSession(
+        [
+            FakeResponse({}, 429, headers={"Retry-After": "0"}),
+            FakeResponse({}, 429, headers={"Retry-After": "0"}),
+        ]
+    )
+
+    with pytest.raises(ModelFetchError) as exc_info:
+        fetch_model_forecast(
+            MOUNTAIN,
+            "ecmwf_ifs",
+            session=session,
+            retry_429_attempts=1,
+            max_retry_after_seconds=0.5,
+        )
+
+    assert exc_info.value.status_code == 429
+    assert len(session.calls) == 2
 
