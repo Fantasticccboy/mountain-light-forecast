@@ -5,10 +5,10 @@ from mlf.fetch_mountain_forecast import FetchError, fetch_mountain_forecast, par
 MINIMAL_HTML = """
 <table class="forecast-table__table forecast-table__table--content groups-6">
   <tr class="forecast-table__row" data-row="days">
-    <th></th><td data-date="2026-12-19">Saturday 19</td>
+    <th></th><td data-date="2026-12-18">Saturday 19</td>
   </tr>
   <tr class="forecast-table__row" data-row="time">
-    <th></th><td data-hour="8">AM</td><td data-hour="14">PM</td><td data-hour="20">night</td>
+    <th></th><td data-hour="20">night</td><td data-hour="8">AM</td><td data-hour="14">PM</td>
   </tr>
   <tr class="forecast-table__row" data-row="phrases">
     <th></th><td>clear</td><td>some clouds</td><td>cloudy</td>
@@ -38,10 +38,10 @@ MINIMAL_HTML = """
     <th>Freezing level m</th><td>3250</td><td>3700</td><td>2800</td>
   </tr>
   <tr class="forecast-table__row" data-row="sunrise">
-    <th></th><td>8:02</td><td>—</td><td>—</td>
+    <th></th><td>—</td><td>8:02</td><td>—</td>
   </tr>
   <tr class="forecast-table__row" data-row="sunset">
-    <th></th><td>—</td><td>6:28</td><td>—</td>
+    <th></th><td>—</td><td>—</td><td>6:28</td>
   </tr>
 </table>
 """
@@ -74,32 +74,33 @@ class FakeSession:
 def test_parse_forecast_html_extracts_periods():
     periods = parse_forecast_html(MINIMAL_HTML)
     assert len(periods) == 3
-    am, pm, night = periods
+    night, am, pm = periods
 
+    assert night["date"] == "2026-12-19"
+    assert night["period"] == "night"
+    assert night["hourLocal"] == 20
+    assert night["tempMinC"] == -18
     assert am["date"] == "2026-12-19"
     assert am["period"] == "AM"
     assert am["hourLocal"] == 8
-    assert am["phrase"] == "clear"
-    assert am["cloudBaseM"] == 5400
-    assert am["windSpeedKmh"] == 90
-    assert am["windDirection"] == "WSW"
+    assert am["phrase"] == "some clouds"
+    assert am["cloudBaseM"] is None
+    assert am["windSpeedKmh"] == 80
+    assert am["windDirection"] == "W"
     assert am["snowCm"] is None
-    assert am["rainMm"] is None
-    assert am["tempMaxC"] == -17
-    assert am["tempMinC"] == -18
-    assert am["tempChillC"] == -36
-    assert am["freezingLevelM"] == 3250
+    assert am["rainMm"] == 0.5
+    assert am["tempMaxC"] == -14
+    assert am["tempMinC"] == -15
+    assert am["tempChillC"] == -32
+    assert am["freezingLevelM"] == 3700
     assert am["sunriseLocal"] == "8:02"
     assert am["sunsetLocal"] is None
 
-    assert pm["phrase"] == "some clouds"
-    assert pm["rainMm"] == 0.5
+    assert pm["phrase"] == "cloudy"
+    assert pm["rainMm"] is None
     assert pm["sunsetLocal"] == "6:28"
     assert pm["hourLocal"] == 14
-
-    assert night["period"] == "night"
-    assert night["snowCm"] == 2
-    assert night["hourLocal"] == 20
+    assert pm["snowCm"] == 2
 
 
 def test_parse_forecast_html_requires_table():

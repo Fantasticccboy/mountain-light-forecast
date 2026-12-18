@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 from bs4 import BeautifulSoup
 
-PERIODS = ("AM", "PM", "night")
 PERIOD_HOURS = {"AM": 8, "PM": 14, "night": 20}
 TEXT_ROWS = (
     "phrases",
@@ -49,6 +48,18 @@ def _clock(text: str):
     return text if re.fullmatch(r"\d{1,2}:\d{2}", text) else None
 
 
+def _forecast_date(date_attr: str, label: str) -> str:
+    parsed = date.fromisoformat(date_attr)
+    day_match = re.search(r"\b(\d{1,2})\b", label or "")
+    if day_match:
+        displayed_day = int(day_match.group(1))
+        for offset in (-1, 0, 1):
+            candidate = parsed + timedelta(days=offset)
+            if candidate.day == displayed_day:
+                return candidate.isoformat()
+    return parsed.isoformat()
+
+
 def _parse_wind(text: str):
     match = re.match(r"^\s*(\d+(?:\.\d+)?)\s*([A-Z]+)?", text or "")
     if not match:
@@ -71,7 +82,11 @@ def parse_forecast_html(html: str) -> list[dict]:
         raise ValueError("required forecast rows missing")
 
     day_cells = rows["days"].find_all("td", recursive=False)
-    days = [td.get("data-date") for td in day_cells if td.get("data-date")]
+    days = [
+        _forecast_date(td.get("data-date"), td.get_text(" ", strip=True))
+        for td in day_cells
+        if td.get("data-date")
+    ]
     if not days:
         raise ValueError("no forecast days found")
 
@@ -86,9 +101,17 @@ def parse_forecast_html(html: str) -> list[dict]:
                 for td in row.find_all("td", recursive=False)
             ]
 
+    time_row = rows.get("time")
+    time_cells = time_row.find_all("td", recursive=False) if time_row is not None else []
+    if not time_cells:
+        raise ValueError("forecast time row missing")
+    period_labels = [" ".join(td.get_text(" ", strip=True).split()) for td in time_cells]
+    unknown_periods = [label for label in period_labels if label not in PERIOD_HOURS]
+    if unknown_periods:
+        raise ValueError(f"unknown forecast periods: {unknown_periods}")
+
     periods: list[dict] = []
-    for i in range(len(days) * 3):
-        period = PERIODS[i % 3]
+    for i, period in enumerate(period_labels):
 
         def text(name: str) -> str:
             values = columns[name]
@@ -97,7 +120,7 @@ def parse_forecast_html(html: str) -> list[dict]:
         wind_speed, wind_direction = _parse_wind(text("wind"))
         periods.append(
             {
-                "date": days[i // 3],
+                "date": days[min(i // 3, len(days) - 1)],
                 "period": period,
                 "hourLocal": PERIOD_HOURS[period],
                 "phrase": text("phrases") or None,
