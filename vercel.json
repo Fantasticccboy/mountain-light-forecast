@@ -5,12 +5,7 @@
     }
   },
   "functions": {
-    "api/live.py": {
-      "includeFiles": "src/**",
-      "maxDuration": 10
-    },
-    "api/v2/forecast.py": {
-      "includeFiles": "src/**",
+    "app.py": {
       "maxDuration": 10
     }
   }

@@ -40,7 +40,7 @@ def test_v2_forecast_returns_v2_schema_and_cache_headers():
         "missing_fields": {},
     }
     try:
-        with patch.object(module, "fetch_model_forecast", return_value=fixture) as fetch:
+        with patch("mlf.api_routes.fetch_model_forecast", return_value=fixture) as fetch:
             response = requests.get(
                 f"http://127.0.0.1:{server.server_port}/api/v2/forecast?mountain=meili&model=ecmwf_ifs025&elevation=6740",
                 timeout=5,

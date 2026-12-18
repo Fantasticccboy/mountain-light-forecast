@@ -63,7 +63,7 @@ GET /api/v2/forecast?mountain=meili&model=ecmwf_ifs025&elevation=6740
 - `model_run_time` 与 `cache_status` 在上游或函数无法可靠确认时返回 `null`，不使用采集时间伪装起报时间
 - IFS HRES 9km 不请求气压层字段；当前只对 IFS 0.25° 请求 700/600/500/400/300hPa。GFS 与 ICON 的气压层能力保留为待验证
 - 完整的 `/api/v2/live` 多模型聚合以及 `format=full`、`format=ai` 尚未接入
-- Vercel 使用 file-based functions：`api/live.py` 与 `api/v2/forecast.py` 分别映射到各自路径，不在 `pyproject.toml` 声明全局 `tool.vercel.entrypoint`，避免所有 `/api/*` 请求被单一入口接管
+- Vercel 使用统一 WSGI 入口 `app:application`：`/api/live` 与 `/api/v2/forecast` 在同一入口内分发，避免 V2 请求被 V1 handler 接管；`api/live.py` 与 `api/v2/forecast.py` 保留为本地/兼容入口
 
 ## 开发
 
