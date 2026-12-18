@@ -103,6 +103,14 @@ def test_parse_forecast_html_extracts_periods():
     assert pm["snowCm"] == 2
 
 
+def test_parse_forecast_html_uses_local_day_when_source_date_label_is_missing():
+    html = MINIMAL_HTML.replace("Saturday 19", "")
+
+    periods = parse_forecast_html(html)
+
+    assert periods[0]["date"] == "2026-12-19"
+
+
 def test_parse_forecast_html_requires_table():
     with pytest.raises(ValueError, match="forecast table not found"):
         parse_forecast_html("<html><body>blocked</body></html>")

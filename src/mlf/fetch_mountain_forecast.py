@@ -57,7 +57,9 @@ def _forecast_date(date_attr: str, label: str) -> str:
             candidate = parsed + timedelta(days=offset)
             if candidate.day == displayed_day:
                 return candidate.isoformat()
-    return parsed.isoformat()
+    # Mountain-Forecast's date attribute can point to the preceding UTC day
+    # when the rendered forecast day label is unavailable.
+    return (parsed + timedelta(days=1)).isoformat()
 
 
 def _parse_wind(text: str):
