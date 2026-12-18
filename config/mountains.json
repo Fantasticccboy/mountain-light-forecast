@@ -15,11 +15,23 @@
       "mountainForecast": {
         "slug": "Jade-Dragon-Snow-Mountain",
         "elevations": [2000, 3000, 4000, 5000, 5596]
+      }
+    },
+    {
+      "id": "meili",
+      "name": "梅里雪山",
+      "nameEn": "Meili Snow Mountain",
+      "latitude": 28.438,
+      "longitude": 98.683,
+      "summitElevationM": 6740,
+      "timezone": "Asia/Shanghai",
+      "ecmwf": {
+        "model": "ecmwf_ifs025",
+        "elevations": [2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 6740]
       },
-      "astronomy": {
-        "moonMinAltitudeDeg": 10,
-        "sunMaxAltitudeDeg": -6,
-        "moonMinIlluminationPct": 60
+      "mountainForecast": {
+        "slug": "Kawagebo",
+        "elevations": [2000, 3000, 4000, 5000, 6000, 6740]
       }
     }
   ]

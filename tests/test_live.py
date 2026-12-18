@@ -149,7 +149,7 @@ def test_handler_requires_mountain_and_elevation():
         missing = requests.get(f"{base}?elevation=5000", timeout=5)
         assert missing.status_code == 400
         assert missing.json()["error"] == "missing_mountain"
-        assert missing.json()["availableMountains"] == ["jade-dragon"]
+        assert missing.json()["availableMountains"] == ["jade-dragon", "meili"]
         assert missing.headers["Access-Control-Allow-Origin"] == "*"
 
         missing_elevation = requests.get(f"{base}?mountain=jade-dragon", timeout=5)

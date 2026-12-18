@@ -7,7 +7,7 @@ from .fetch_ecmwf import fetch_ecmwf
 from .fetch_mountain_forecast import fetch_mountain_forecast
 
 LIVE_CACHE_SECONDS = 600
-NOTICE = "实时接口仅返回两源原始数据；指数与天文请使用静态接口 api/v1/mountains/jade-dragon/levels/{elevation}.json"
+NOTICE_TEMPLATE = "实时接口仅返回两源原始数据；静态快照请使用 api/v1/mountains/{mountain}/levels/{elevation}.json"
 
 
 def _ec_source(mountain: dict, elevation: int, fetch_ec) -> dict:
@@ -98,5 +98,5 @@ def build_live_payload(
             "timezone": mountain.get("timezone", "Asia/Shanghai"),
         },
         "sources": {"ecmwf": ec_source, "mountainForecast": mf_source},
-        "notice": NOTICE,
+        "notice": NOTICE_TEMPLATE.format(mountain=mountain["id"], elevation=elevation),
     }

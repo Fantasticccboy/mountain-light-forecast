@@ -1,0 +1,56 @@
+name: Update forecast data
+
+on:
+  schedule:
+    - cron: "0 0,12 * * *" # 北京时间 08:00、20:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forecast-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Checkout existing gh-pages for history
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: gh-pages
+          path: dist
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build static API
+        run: |
+          rm -rf dist/.git
+          PYTHONPATH=src python -m mlf.build --out dist --history-dir dist/api/v1/history --raw-dir build/raw
+
+      - name: Upload raw snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: raw-${{ github.run_id }}
+          path: build/raw
+          retention-days: 15
+          if-no-files-found: ignore
+
+      - name: Deploy to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          publish_branch: gh-pages
