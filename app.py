@@ -1,8 +1,4 @@
-"""Unified Vercel WSGI entrypoint.
-
-Vercel needs one explicit entrypoint for this project. Routing both API paths
-here prevents /api/v2/forecast from being swallowed by the V1 /api/live handler.
-"""
+"""Unified Vercel WSGI entrypoint for V1 and V2 API routes."""
 
 from __future__ import annotations
 
@@ -14,11 +10,12 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from mlf.api_routes import live_response, v2_forecast_response  # noqa: E402
+from mlf.api_routes import live_response, v2_forecast_response, v2_live_response  # noqa: E402
 from mlf.http_responses import build_json_response  # noqa: E402
 
 ROUTES = {
     "/api/live": live_response,
+    "/api/v2/live": v2_live_response,
     "/api/v2/forecast": v2_forecast_response,
 }
 

@@ -46,9 +46,9 @@ GET https://mountain-light-forecast.vercel.app/api/live?mountain=meili&elevation
 - 返回两源原始数据（`mode: "live"`），不含指数等派生指标
 - 边缘缓存 10 分钟：`Cache-Control: public, s-maxage=600, stale-while-revalidate=300`
 - 错误：缺少 `mountain` → 400 `missing_mountain`；缺少/非整数 `elevation` → 400 `invalid_elevation`；未知山峰 → 404 `unknown_mountain`；未知海拔 → 404 `unknown_elevation`；两源都失败 → 502 `upstream_unavailable`
-- 部署：Vercel 导入本仓库，Framework Preset 选 Other，Root Directory 保持仓库根目录；`vercel.json` 已声明 `api/live.py` 与 `includeFiles: src/**`，依赖写在 `pyproject.toml` 的 `[project].dependencies`
+- 部署：Vercel 导入本仓库，Framework Preset 选 Other，Root Directory 保持仓库根目录；`vercel.json` 配置统一入口 `app.py`，依赖写在 `pyproject.toml` 的 `[project].dependencies`
 
-## V2 单模型接口（开发中）
+## V2 单模型接口
 
 V2 以新路径逐步上线，`/api/live` 保持 V1 契约。当前已提供按模型单独抓取的底层接口，适用于模型字段与性能实测：
 
@@ -62,8 +62,21 @@ GET /api/v2/forecast?mountain=meili&model=ecmwf_ifs025&elevation=6740
 - 返回 `schema_version: "2.0"`，模型来源、分辨率、采集时间、有效时间、请求与网格坐标、海拔、单位、缺失字段原因和逐小时原始字段
 - `model_run_time` 与 `cache_status` 在上游或函数无法可靠确认时返回 `null`，不使用采集时间伪装起报时间
 - IFS HRES 9km 不请求气压层字段；当前只对 IFS 0.25° 请求 700/600/500/400/300hPa。GFS 与 ICON 的气压层能力保留为待验证
-- 完整的 `/api/v2/live` 多模型聚合以及 `format=full`、`format=ai` 尚未接入
-- Vercel 使用统一 WSGI 入口 `app:application`：`/api/live` 与 `/api/v2/forecast` 在同一入口内分发，避免 V2 请求被 V1 handler 接管；`api/live.py` 与 `api/v2/forecast.py` 保留为本地/兼容入口
+## V2 多模型接口
+
+`/api/v2/live` 并发读取已启用的确定性模型，并对单模型失败做隔离：
+
+```text
+GET /api/v2/live?mountain=meili&format=full
+GET /api/v2/live?mountain=meili&format=ai&models=ecmwf_ifs,ecmwf_ifs025
+```
+
+- 默认抓取当前已启用的 IFS HRES、IFS 0.25°、GFS Global 与 ICON Global；`models` 可用逗号指定子集，每次最多 4 个
+- `format` 默认为 `full`，可选 `ai`。一次请求只采集一次上游数据，再按所选格式组织响应
+- `full` 保留每个模型返回的完整逐小时数据；`ai` 保留完整有效时间序列及精选云量、温度、降水、风、辐射与 700/500hPa 字段，并列出为精简格式省略的字段
+- 单模型失败时其他模型数据仍返回，整体 `status` 为 `partial`；全部失败返回 502
+- 支持 `elevation`、`forecast_days`、`pressure_levels`，缓存 10 分钟
+- Vercel 使用统一 WSGI 入口 `app:application`：`/api/live`、`/api/v2/forecast` 与 `/api/v2/live` 在同一入口内分发，避免 V2 请求被 V1 handler 接管；`api/` 下 handler 保留为本地/兼容入口
 
 ## 开发
 

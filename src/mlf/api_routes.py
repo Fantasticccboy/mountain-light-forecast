@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from urllib.parse import parse_qs
 
 from mlf.config import load_config
@@ -10,6 +12,46 @@ from mlf.live import LIVE_CACHE_SECONDS, build_live_payload
 from mlf.models import MODEL_REGISTRY, ModelError, ModelFetchError, fetch_model_forecast
 
 V2_CACHE_SECONDS = 600
+MAX_MODELS_PER_REQUEST = 4
+AI_HOURLY_FIELDS = {
+    "cloud_cover",
+    "cloud_cover_low",
+    "cloud_cover_mid",
+    "cloud_cover_high",
+    "temperature_2m",
+    "relative_humidity_2m",
+    "dew_point_2m",
+    "apparent_temperature",
+    "precipitation_probability",
+    "precipitation",
+    "rain",
+    "showers",
+    "snowfall",
+    "weather_code",
+    "shortwave_radiation",
+    "direct_radiation",
+    "direct_normal_irradiance",
+    "diffuse_radiation",
+    "shortwave_radiation_instant",
+    "direct_radiation_instant",
+    "direct_normal_irradiance_instant",
+    "diffuse_radiation_instant",
+    "sunshine_duration",
+    "wind_speed_10m",
+    "wind_direction_10m",
+    "wind_gusts_10m",
+    "wind_speed_80m",
+    "wind_speed_100m",
+    "wind_direction_100m",
+    "cloud_cover_700hPa",
+    "cloud_cover_500hPa",
+    "relative_humidity_700hPa",
+    "relative_humidity_500hPa",
+    "temperature_700hPa",
+    "temperature_500hPa",
+    "wind_speed_700hPa",
+    "wind_speed_500hPa",
+}
 
 
 def _first(query: dict[str, list[str]], key: str, default: str = "") -> str:
@@ -139,4 +181,157 @@ def v2_forecast_response(query_string: str) -> tuple[int, dict[str, str], bytes]
             "data": source,
         },
         cache_seconds=V2_CACHE_SECONDS,
+    )
+
+
+def _ai_model_view(source: dict) -> dict:
+    hourly = source.get("hourly", {})
+    compact_hourly = {
+        field: values
+        for field, values in hourly.items()
+        if field == "time" or field in AI_HOURLY_FIELDS
+    }
+    omitted_fields = sorted(field for field in hourly if field != "time" and field not in compact_hourly)
+    return {
+        key: value
+        for key, value in source.items()
+        if key not in {"hourly"}
+    } | {
+        "hourly": compact_hourly,
+        "omitted_fields": omitted_fields,
+    }
+
+
+def _fetch_v2_model(mountain: dict, model_id: str, elevation_m: int, forecast_days: int, include_pressure: bool) -> dict:
+    try:
+        return fetch_model_forecast(
+            mountain,
+            model_id,
+            elevation_m=elevation_m,
+            forecast_days=forecast_days,
+            include_pressure_levels=include_pressure,
+        )
+    except Exception as exc:  # noqa: BLE001 - preserve successful models when one source fails
+        return {
+            "status": "error",
+            "source": "Open-Meteo",
+            "model": model_id,
+            "model_name": MODEL_REGISTRY[model_id]["name"],
+            "error": str(exc),
+        }
+
+
+def v2_live_response(query_string: str) -> tuple[int, dict[str, str], bytes]:
+    query = parse_qs(query_string, keep_blank_values=True)
+    config = load_config()
+    mountains = config["mountains"]
+    mountain_id = _first(query, "mountain").strip()
+    if not mountain_id:
+        return build_json_response(
+            400,
+            {"error": "missing_mountain", "availableMountains": [item["id"] for item in mountains]},
+        )
+
+    mountain = next((item for item in mountains if item["id"] == mountain_id), None)
+    if mountain is None:
+        return build_json_response(404, {"error": "unknown_mountain", "mountain": mountain_id})
+
+    output_format = _first(query, "format", "full").strip().lower()
+    if output_format not in {"full", "ai"}:
+        return build_json_response(
+            400,
+            {"error": "invalid_format", "format": output_format, "availableFormats": ["full", "ai"]},
+        )
+
+    raw_models = _first(query, "models").strip()
+    if raw_models:
+        model_ids = list(dict.fromkeys(item.strip() for item in raw_models.split(",") if item.strip()))
+    else:
+        model_ids = [model_id for model_id, details in MODEL_REGISTRY.items() if details["enabled"]]
+    if not model_ids:
+        return build_json_response(400, {"error": "empty_models", "availableModels": list(MODEL_REGISTRY)})
+    if len(model_ids) > MAX_MODELS_PER_REQUEST:
+        return build_json_response(
+            400,
+            {"error": "too_many_models", "maximum": MAX_MODELS_PER_REQUEST, "requested": len(model_ids)},
+        )
+    for model_id in model_ids:
+        if model_id not in MODEL_REGISTRY:
+            return build_json_response(
+                404,
+                {"error": "unknown_model", "model": model_id, "availableModels": list(MODEL_REGISTRY)},
+            )
+        if not MODEL_REGISTRY[model_id]["enabled"]:
+            return build_json_response(409, {"error": "model_not_enabled", "model": model_id})
+
+    try:
+        elevation_m = int(_first(query, "elevation", str(mountain["summitElevationM"])))
+    except ValueError:
+        return build_json_response(
+            400,
+            {"error": "invalid_elevation", "message": "elevation must be an integer"},
+        )
+    try:
+        forecast_days = int(_first(query, "forecast_days", "7"))
+    except ValueError:
+        return build_json_response(
+            400,
+            {"error": "invalid_forecast_days", "message": "forecast_days must be an integer from 1 to 10"},
+        )
+    if not 1 <= forecast_days <= 10:
+        return build_json_response(
+            400,
+            {"error": "invalid_forecast_days", "message": "forecast_days must be an integer from 1 to 10"},
+        )
+    include_pressure = _first(query, "pressure_levels", "true").lower() not in {"0", "false", "no"}
+
+    fetched_by_model = {}
+    with ThreadPoolExecutor(max_workers=min(MAX_MODELS_PER_REQUEST, len(model_ids))) as executor:
+        futures = {
+            executor.submit(_fetch_v2_model, mountain, model_id, elevation_m, forecast_days, include_pressure): model_id
+            for model_id in model_ids
+        }
+        for future in as_completed(futures):
+            model_id = futures[future]
+            fetched_by_model[model_id] = future.result()
+
+    # Keep request order stable even though model fetches run concurrently.
+    model_data = {model_id: fetched_by_model[model_id] for model_id in model_ids}
+    failed_models = [model_id for model_id, result in model_data.items() if result["status"] == "error"]
+    successful_models = [model_id for model_id in model_ids if model_id not in failed_models]
+    status = 502 if not successful_models else 200
+    payload_status = "error" if not successful_models else "partial" if failed_models else "ok"
+    if output_format == "ai":
+        model_data = {
+            model_id: _ai_model_view(source) if source["status"] == "ok" else source
+            for model_id, source in model_data.items()
+        }
+
+    generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    return build_json_response(
+        status,
+        {
+            "schema_version": "2.0",
+            "mode": "live",
+            "status": payload_status,
+            "format": output_format,
+            "generated_at": generated_at,
+            "mountain": {
+                "id": mountain["id"],
+                "name": mountain["name"],
+                "latitude": mountain["latitude"],
+                "longitude": mountain["longitude"],
+                "summit_elevation_m": mountain["summitElevationM"],
+                "timezone": mountain.get("timezone", "UTC"),
+            },
+            "requested_elevation_m": elevation_m,
+            "forecast_days": forecast_days,
+            "models": model_ids,
+            "data_by_model": model_data,
+            "errors": [
+                {"model": model_id, "error": model_data[model_id].get("error")}
+                for model_id in failed_models
+            ],
+        },
+        cache_seconds=V2_CACHE_SECONDS if successful_models else 0,
     )

@@ -153,11 +153,7 @@ def build_model_params(
         raise ModelError("forecast_days must be an integer from 1 to 10")
 
     variables = list(model["hourlyVariables"])
-    if include_pressure_levels and model["pressureLevels"] == "unverified":
-        # Keep the uncertainty explicit and avoid making a production request
-        # fail because an optional, unverified variable is rejected upstream.
-        pass
-    elif not include_pressure_levels or model["pressureLevels"] == "unsupported":
+    if not include_pressure_levels or model["pressureLevels"] == "unsupported":
         variables = [field for field in variables if not any(field.endswith(f"_{level}hPa") for level in PRESSURE_LEVELS)]
 
     return {
