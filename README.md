@@ -76,7 +76,7 @@ GET /api/v2/live?mountain=meili&format=ai&models=ecmwf_ifs,ecmwf_ifs025
 - `full` 保留每个模型返回的完整逐小时数据；`ai` 保留完整有效时间序列及精选云量、温度、降水、风、辐射与 700/500hPa 字段，并列出为精简格式省略的字段
 - 单模型失败时其他模型数据仍返回，整体 `status` 为 `partial`；全部失败返回 502
 - 支持 `elevation`、`forecast_days`、`pressure_levels`，缓存 10 分钟
-- Vercel 使用统一 WSGI 入口 `app:application`：`/api/live`、`/api/v2/forecast`、`/api/v2/live` 与 `/api/v2/samples` 在同一入口内分发，避免 V2 请求被 V1 handler 接管；`api/` 下 handler 保留为本地/兼容入口
+- Vercel 使用统一 WSGI 入口 `app:application`：`/api/live`、`/api/v2/forecast`、`/api/v2/live`、`/api/v2/samples` 与 `/api/v2/mountain-forecast` 在同一入口内分发，避免 V2 请求被 V1 handler 接管；`api/` 下 handler 保留为本地/兼容入口
 
 ## V2 固定采样点接口
 
@@ -94,6 +94,21 @@ GET /api/v2/samples?mountain=meili&samples=valley&models=ecmwf_ifs025&format=ai&
 - 上游并发上限为 4；遇到 429 最多按 `Retry-After` 重试一次，等待时间超出重试预算时保留错误
 - 单项上游失败会返回部分成功数据和错误清单；全部失败返回 502；仅完整成功响应缓存 10 分钟
 - `valley` 当前代表明永河下游候选点，来源资料未确认其位于澜沧江主河道
+
+## V2 Mountain-Forecast 专业山地预报接口
+
+`/api/v2/mountain-forecast` 按山峰和已配置海拔读取 Mountain-Forecast 的山地预报：
+
+```text
+GET /api/v2/mountain-forecast?mountain=meili&elevation=6740
+GET /api/v2/mountain-forecast?mountain=jade-dragon&elevation=5000
+```
+
+- `mountain` 必填，`elevation` 默认该山峰的峰顶海拔，必须是 Mountain-Forecast 已配置的海拔档位
+- 响应为 `schema_version: "2.0"`，包含 Mountain-Forecast 来源 URL、抓取时间、海拔、预报时段及数值字段单位
+- `data.periods` 保留来源的 AM/PM/night 预报粒度，不会伪装成逐小时数据；字段名使用 snake_case
+- 上游成功结果缓存 10 分钟；参数错误不请求上游，上游错误返回 502 且不缓存
+- 此接口独立于 `/api/v2/live` 和 `/api/v2/samples` 的逐小时模型结果，避免混淆不同数据来源和时间粒度
 
 ## 开发
 

@@ -54,6 +54,90 @@ def test_unified_app_routes_v2_forecast():
     assert "s-maxage=600" in headers["Cache-Control"]
 
 
+def test_unified_app_routes_v2_mountain_forecast_with_source_metadata():
+    fixture = {
+        "fetchedAt": "2026-12-18T00:00:00Z",
+        "byElevation": {
+            "6740": {
+                "sourceUrl": "https://www.mountain-forecast.com/peaks/Kawagebo/forecasts/6740",
+                "periods": [
+                    {
+                        "date": "2026-12-18",
+                        "period": "AM",
+                        "hourLocal": 8,
+                        "cloudBaseM": 3000,
+                        "windSpeedKmh": 18,
+                    }
+                ],
+            }
+        },
+        "raw": {"6740": "<html>private parser payload</html>"},
+    }
+    with patch("mlf.api_routes.fetch_mountain_forecast", return_value=fixture, create=True) as fetch:
+        status, headers, body = _call("/api/v2/mountain-forecast", "mountain=meili")
+
+    assert status.startswith("200")
+    assert body["schema_version"] == "2.0"
+    assert body["source"]["id"] == "mountain_forecast"
+    assert body["source"]["elevation_m"] == 6740
+    assert body["data"]["periods"][0]["period"] == "AM"
+    assert body["data"]["periods"][0]["hour_local"] == 8
+    assert body["data"]["periods"][0]["cloud_base_m"] == 3000
+    assert body["data"]["periods"][0]["wind_speed_kmh"] == 18
+    assert body["data"]["units"]["wind_speed_kmh"] == "km/h"
+    assert "raw" not in body["data"]
+    assert fetch.call_args.args[0]["mountainForecast"]["elevations"] == [6740]
+    assert fetch.call_args.kwargs["timeout"] <= 8
+    assert "s-maxage=600" in headers["Cache-Control"]
+
+
+def test_v2_mountain_forecast_rejects_unsupported_elevation_before_fetch():
+    with patch("mlf.api_routes.fetch_mountain_forecast", create=True) as fetch:
+        status, _, body = _call(
+            "/api/v2/mountain-forecast", "mountain=meili&elevation=3450"
+        )
+
+    assert status.startswith("400")
+    assert body["error"] == "unsupported_elevation"
+    fetch.assert_not_called()
+
+
+def test_v2_mountain_forecast_validates_required_and_unknown_mountain():
+    status, _, body = _call("/api/v2/mountain-forecast")
+    assert status.startswith("400")
+    assert body["error"] == "missing_mountain"
+
+    status, _, body = _call("/api/v2/mountain-forecast", "mountain=unknown")
+    assert status.startswith("404")
+    assert body["error"] == "unknown_mountain"
+
+
+def test_v2_mountain_forecast_rejects_non_integer_elevation():
+    with patch("mlf.api_routes.fetch_mountain_forecast", create=True) as fetch:
+        status, _, body = _call(
+            "/api/v2/mountain-forecast", "mountain=meili&elevation=peak"
+        )
+
+    assert status.startswith("400")
+    assert body["error"] == "invalid_elevation"
+    fetch.assert_not_called()
+
+
+def test_v2_mountain_forecast_returns_upstream_failure_without_caching():
+    with patch(
+        "mlf.api_routes.fetch_mountain_forecast",
+        side_effect=RuntimeError("upstream unavailable"),
+        create=True,
+    ):
+        status, headers, body = _call(
+            "/api/v2/mountain-forecast", "mountain=meili&elevation=6740"
+        )
+
+    assert status.startswith("502")
+    assert body["error"] == "upstream_unavailable"
+    assert "no-store" in headers["Cache-Control"]
+
+
 def test_unified_app_routes_v2_live_and_builds_ai_from_fetched_series():
     fixture = {
         "status": "ok",

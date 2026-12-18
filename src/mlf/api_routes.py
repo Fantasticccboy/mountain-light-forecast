@@ -7,11 +7,13 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs
 
 from mlf.config import load_config
+from mlf.fetch_mountain_forecast import fetch_mountain_forecast
 from mlf.http_responses import build_json_response
 from mlf.live import LIVE_CACHE_SECONDS, build_live_payload
 from mlf.models import MODEL_REGISTRY, ModelError, ModelFetchError, fetch_model_forecast
 
 V2_CACHE_SECONDS = 600
+MOUNTAIN_FORECAST_TIMEOUT_SECONDS = 8
 MAX_MODELS_PER_REQUEST = 4
 MAX_SAMPLE_MODEL_REQUESTS = 8
 MAX_SAMPLE_CONCURRENCY = 4
@@ -184,6 +186,115 @@ def v2_forecast_response(query_string: str) -> tuple[int, dict[str, str], bytes]
                 "timezone": mountain.get("timezone", "UTC"),
             },
             "data": source,
+        },
+        cache_seconds=V2_CACHE_SECONDS,
+    )
+
+
+def v2_mountain_forecast_response(query_string: str) -> tuple[int, dict[str, str], bytes]:
+    query = parse_qs(query_string, keep_blank_values=True)
+    mountains = load_config()["mountains"]
+    mountain_id = _first(query, "mountain").strip()
+    if not mountain_id:
+        return build_json_response(
+            400,
+            {"error": "missing_mountain", "available_mountains": [m["id"] for m in mountains]},
+        )
+
+    mountain = next((item for item in mountains if item["id"] == mountain_id), None)
+    if mountain is None:
+        return build_json_response(404, {"error": "unknown_mountain", "mountain": mountain_id})
+
+    try:
+        elevation_m = int(_first(query, "elevation", str(mountain["summitElevationM"])))
+    except ValueError:
+        return build_json_response(
+            400, {"error": "invalid_elevation", "message": "elevation must be an integer"}
+        )
+
+    available_elevations = mountain.get("mountainForecast", {}).get("elevations", [])
+    if elevation_m not in available_elevations:
+        return build_json_response(
+            400,
+            {
+                "error": "unsupported_elevation",
+                "elevation_m": elevation_m,
+                "available_elevations_m": available_elevations,
+            },
+        )
+
+    source_mountain = {
+        **mountain,
+        "mountainForecast": {**mountain["mountainForecast"], "elevations": [elevation_m]},
+    }
+    try:
+        fetched = fetch_mountain_forecast(
+            source_mountain, timeout=MOUNTAIN_FORECAST_TIMEOUT_SECONDS
+        )
+        elevation_data = fetched["byElevation"][str(elevation_m)]
+    except Exception as exc:  # noqa: BLE001 - isolate upstream failure at this source boundary
+        return build_json_response(
+            502,
+            {
+                "error": "upstream_unavailable",
+                "source": "mountain_forecast",
+                "mountain": mountain_id,
+                "elevation_m": elevation_m,
+                "message": str(exc),
+            },
+        )
+
+    field_names = {
+        "hourLocal": "hour_local",
+        "cloudBaseM": "cloud_base_m",
+        "windSpeedKmh": "wind_speed_kmh",
+        "windDirection": "wind_direction",
+        "snowCm": "snow_cm",
+        "rainMm": "rain_mm",
+        "tempMaxC": "temp_max_c",
+        "tempMinC": "temp_min_c",
+        "tempChillC": "temp_chill_c",
+        "freezingLevelM": "freezing_level_m",
+        "sunriseLocal": "sunrise_local",
+        "sunsetLocal": "sunset_local",
+    }
+    units = {
+        "cloud_base_m": "m",
+        "wind_speed_kmh": "km/h",
+        "snow_cm": "cm",
+        "rain_mm": "mm",
+        "temp_max_c": "°C",
+        "temp_min_c": "°C",
+        "temp_chill_c": "°C",
+        "freezing_level_m": "m",
+    }
+    periods = [
+        {field_names.get(key, key): value for key, value in period.items()}
+        for period in elevation_data.get("periods", [])
+    ]
+
+    return build_json_response(
+        200,
+        {
+            "schema_version": "2.0",
+            "mode": "live",
+            "status": "ok",
+            "generated_at": datetime.now(timezone.utc)
+            .isoformat(timespec="seconds")
+            .replace("+00:00", "Z"),
+            "mountain": {
+                "id": mountain["id"],
+                "name": mountain["name"],
+                "timezone": mountain.get("timezone", "UTC"),
+            },
+            "source": {
+                "id": "mountain_forecast",
+                "name": "Mountain-Forecast",
+                "url": elevation_data.get("sourceUrl"),
+                "fetched_at": fetched.get("fetchedAt"),
+                "elevation_m": elevation_m,
+            },
+            "data": {"periods": periods, "units": units},
         },
         cache_seconds=V2_CACHE_SECONDS,
     )
