@@ -1,0 +1,26 @@
+{
+  "mountains": [
+    {
+      "id": "jade-dragon",
+      "name": "玉龙雪山",
+      "nameEn": "Jade Dragon Snow Mountain",
+      "latitude": 27.10,
+      "longitude": 100.18,
+      "summitElevationM": 5596,
+      "timezone": "Asia/Shanghai",
+      "ecmwf": {
+        "model": "ecmwf_ifs025",
+        "elevations": [2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 5596]
+      },
+      "mountainForecast": {
+        "slug": "Jade-Dragon-Snow-Mountain",
+        "elevations": [2000, 3000, 4000, 5000, 5596]
+      },
+      "astronomy": {
+        "moonMinAltitudeDeg": 10,
+        "sunMaxAltitudeDeg": -6,
+        "moonMinIlluminationPct": 60
+      }
+    }
+  ]
+}

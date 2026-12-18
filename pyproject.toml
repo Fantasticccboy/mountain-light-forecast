@@ -1,0 +1,15 @@
+[project]
+name = "mountain-light-forecast"
+version = "0.1.0"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "requests==2.32.3",
+    "beautifulsoup4==4.12.3",
+]
+
+[tool.vercel]
+entrypoint = "api.live:handler"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
