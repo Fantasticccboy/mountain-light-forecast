@@ -48,6 +48,23 @@ GET https://mountain-light-forecast.vercel.app/api/live?mountain=meili&elevation
 - 错误：缺少 `mountain` → 400 `missing_mountain`；缺少/非整数 `elevation` → 400 `invalid_elevation`；未知山峰 → 404 `unknown_mountain`；未知海拔 → 404 `unknown_elevation`；两源都失败 → 502 `upstream_unavailable`
 - 部署：Vercel 导入本仓库，Framework Preset 选 Other，Root Directory 保持仓库根目录；`vercel.json` 已声明 `api/live.py` 与 `includeFiles: src/**`，依赖写在 `pyproject.toml` 的 `[project].dependencies`
 
+## V2 单模型接口（开发中）
+
+V2 以新路径逐步上线，`/api/live` 保持 V1 契约。当前已提供按模型单独抓取的底层接口，适用于模型字段与性能实测：
+
+```text
+GET /api/v2/forecast?mountain=meili&model=ecmwf_ifs025&elevation=6740
+```
+
+- `mountain`、`model` 必填，`elevation` 默认为该山峰配置的峰顶海拔
+- `forecast_days` 可设为 1–10，默认 7；`pressure_levels=false` 可跳过气压层字段
+- 当前启用 `ecmwf_ifs`、`ecmwf_ifs025`、`gfs_global`、`icon_global`；AIFS 与 ECMWF ENS 已登记但暂不启用
+- 返回 `schema_version: "2.0"`，模型来源、分辨率、采集时间、有效时间、请求与网格坐标、海拔、单位、缺失字段原因和逐小时原始字段
+- `model_run_time` 与 `cache_status` 在上游或函数无法可靠确认时返回 `null`，不使用采集时间伪装起报时间
+- IFS HRES 9km 不请求气压层字段；当前只对 IFS 0.25° 请求 700/600/500/400/300hPa。GFS 与 ICON 的气压层能力保留为待验证
+- 完整的 `/api/v2/live` 多模型聚合以及 `format=full`、`format=ai` 尚未接入
+- Vercel 使用 file-based functions：`api/live.py` 与 `api/v2/forecast.py` 分别映射到各自路径，不在 `pyproject.toml` 声明全局 `tool.vercel.entrypoint`，避免所有 `/api/*` 请求被单一入口接管
+
 ## 开发
 
 ```bash

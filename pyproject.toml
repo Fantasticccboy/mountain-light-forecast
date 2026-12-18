@@ -8,9 +8,6 @@ dependencies = [
     "tzdata>=2024.1",
 ]
 
-[tool.vercel]
-entrypoint = "api.live:handler"
-
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
