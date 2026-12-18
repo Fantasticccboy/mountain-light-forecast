@@ -25,3 +25,27 @@ def test_load_config_reads_jade_dragon_and_meili():
     assert meili["ecmwf"]["elevations"] == [2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 6740]
     assert meili["mountainForecast"]["slug"] == "Kawagebo"
     assert meili["mountainForecast"]["elevations"] == [2000, 3000, 4000, 5000, 6000, 6740]
+
+
+def test_meili_has_fixed_geographic_samples_with_provenance():
+    meili = next(m for m in load_config()["mountains"] if m["id"] == "meili")
+    samples = {sample["id"]: sample for sample in meili["samples"]}
+
+    assert list(samples) == ["feilaisi", "kawagebo", "valley", "mountain_north", "mountain_south"]
+    assert samples["feilaisi"]["latitude"] == 28.4412
+    assert samples["feilaisi"]["longitude"] == 98.87618
+    assert samples["feilaisi"]["elevationM"] == 3450
+    assert samples["kawagebo"]["latitude"] == 28.438631
+    assert samples["kawagebo"]["longitude"] == 98.684911
+    assert samples["kawagebo"]["elevationM"] == 6740
+    assert samples["valley"]["name"] == "明永河下游河谷候选点"
+    assert samples["valley"]["latitude"] == 28.46
+    assert samples["valley"]["longitude"] == 98.80
+    assert samples["valley"]["elevationM"] == 2245
+    assert samples["mountain_north"]["elevationM"] == 6509
+    assert samples["mountain_south"]["elevationM"] == 6054
+    for sample in samples.values():
+        assert sample["coordinateSource"]
+        assert sample["coordinateSourceUrl"].startswith("https://")
+        assert sample["elevationSource"]
+        assert sample["elevationSourceUrl"].startswith("https://")

@@ -13,6 +13,7 @@ from mlf.models import MODEL_REGISTRY, ModelError, ModelFetchError, fetch_model_
 
 V2_CACHE_SECONDS = 600
 MAX_MODELS_PER_REQUEST = 4
+MAX_SAMPLE_MODEL_REQUESTS = 8
 AI_HOURLY_FIELDS = {
     "cloud_cover",
     "cloud_cover_low",
@@ -334,4 +335,190 @@ def v2_live_response(query_string: str) -> tuple[int, dict[str, str], bytes]:
             ],
         },
         cache_seconds=V2_CACHE_SECONDS if successful_models else 0,
+    )
+
+
+def v2_samples_response(query_string: str) -> tuple[int, dict[str, str], bytes]:
+    query = parse_qs(query_string, keep_blank_values=True)
+    config = load_config()
+    mountains = config["mountains"]
+    mountain_id = _first(query, "mountain").strip()
+    if not mountain_id:
+        return build_json_response(
+            400,
+            {"error": "missing_mountain", "availableMountains": [item["id"] for item in mountains]},
+        )
+
+    mountain = next((item for item in mountains if item["id"] == mountain_id), None)
+    if mountain is None:
+        return build_json_response(404, {"error": "unknown_mountain", "mountain": mountain_id})
+
+    configured_samples = mountain.get("samples", [])
+    samples_by_id = {sample["id"]: sample for sample in configured_samples}
+    raw_samples = _first(query, "samples").strip()
+    if not raw_samples:
+        return build_json_response(
+            400,
+            {"error": "missing_samples", "availableSamples": list(samples_by_id)},
+        )
+    sample_ids = list(dict.fromkeys(item.strip() for item in raw_samples.split(",") if item.strip()))
+    if not sample_ids:
+        return build_json_response(
+            400,
+            {"error": "missing_samples", "availableSamples": list(samples_by_id)},
+        )
+    for sample_id in sample_ids:
+        if sample_id not in samples_by_id:
+            return build_json_response(
+                404,
+                {"error": "unknown_sample", "sample": sample_id, "availableSamples": list(samples_by_id)},
+            )
+
+    output_format = _first(query, "format", "full").strip().lower()
+    if output_format not in {"full", "ai"}:
+        return build_json_response(
+            400,
+            {"error": "invalid_format", "format": output_format, "availableFormats": ["full", "ai"]},
+        )
+
+    raw_models = _first(query, "models").strip()
+    if raw_models:
+        model_ids = list(dict.fromkeys(item.strip() for item in raw_models.split(",") if item.strip()))
+    else:
+        model_ids = [model_id for model_id, details in MODEL_REGISTRY.items() if details["enabled"]]
+    if not model_ids:
+        return build_json_response(400, {"error": "empty_models", "availableModels": list(MODEL_REGISTRY)})
+    if len(model_ids) > MAX_MODELS_PER_REQUEST:
+        return build_json_response(
+            400,
+            {"error": "too_many_models", "maximum": MAX_MODELS_PER_REQUEST, "requested": len(model_ids)},
+        )
+    for model_id in model_ids:
+        if model_id not in MODEL_REGISTRY:
+            return build_json_response(
+                404,
+                {"error": "unknown_model", "model": model_id, "availableModels": list(MODEL_REGISTRY)},
+            )
+        if not MODEL_REGISTRY[model_id]["enabled"]:
+            return build_json_response(409, {"error": "model_not_enabled", "model": model_id})
+
+    requested_count = len(sample_ids) * len(model_ids)
+    if requested_count > MAX_SAMPLE_MODEL_REQUESTS:
+        return build_json_response(
+            400,
+            {
+                "error": "too_many_requests",
+                "maximum": MAX_SAMPLE_MODEL_REQUESTS,
+                "requested": requested_count,
+            },
+        )
+
+    try:
+        forecast_days = int(_first(query, "forecast_days", "7"))
+    except ValueError:
+        forecast_days = 0
+    if not 1 <= forecast_days <= 10:
+        return build_json_response(
+            400,
+            {"error": "invalid_forecast_days", "message": "forecast_days must be an integer from 1 to 10"},
+        )
+    include_pressure = _first(query, "pressure_levels", "true").lower() not in {"0", "false", "no"}
+
+    fetched = {}
+    with ThreadPoolExecutor(max_workers=min(MAX_SAMPLE_MODEL_REQUESTS, requested_count)) as executor:
+        futures = {}
+        for sample_id in sample_ids:
+            sample = samples_by_id[sample_id]
+            forecast_location = {
+                **mountain,
+                "latitude": sample["latitude"],
+                "longitude": sample["longitude"],
+                "timezone": mountain.get("timezone", "UTC"),
+            }
+            for model_id in model_ids:
+                future = executor.submit(
+                    _fetch_v2_model,
+                    forecast_location,
+                    model_id,
+                    sample["elevationM"],
+                    forecast_days,
+                    include_pressure,
+                )
+                futures[future] = (sample_id, model_id)
+        for future in as_completed(futures):
+            fetched[futures[future]] = future.result()
+
+    grid_seen_by_model = {model_id: {} for model_id in model_ids}
+    data_by_sample = {}
+    errors = []
+    successes = 0
+    for sample_id in sample_ids:
+        sample = samples_by_id[sample_id]
+        data_by_model = {}
+        for model_id in model_ids:
+            model_data = fetched[(sample_id, model_id)]
+            grid_latitude = model_data.get("grid_latitude")
+            grid_longitude = model_data.get("grid_longitude")
+            grid_key = None
+            grid_duplicate_of = None
+            if grid_latitude is not None and grid_longitude is not None:
+                grid_latitude = float(grid_latitude)
+                grid_longitude = float(grid_longitude)
+                grid_key = f"{model_id}:{grid_latitude:.5f}:{grid_longitude:.5f}"
+                previous_samples = grid_seen_by_model[model_id]
+                grid_duplicate_of = previous_samples.get((grid_latitude, grid_longitude))
+                if grid_duplicate_of is None:
+                    previous_samples[(grid_latitude, grid_longitude)] = sample_id
+            model_data["grid_key"] = grid_key
+            model_data["grid_duplicate_of"] = grid_duplicate_of
+            if model_data.get("status") == "error":
+                errors.append({"sample": sample_id, "model": model_id, "error": model_data.get("error")})
+            else:
+                successes += 1
+                if output_format == "ai":
+                    model_data = _ai_model_view(model_data)
+            data_by_model[model_id] = model_data
+        data_by_sample[sample_id] = {
+            "sample": {
+                "id": sample_id,
+                "name": sample["name"],
+                "requested_latitude": sample["latitude"],
+                "requested_longitude": sample["longitude"],
+                "requested_elevation_m": sample["elevationM"],
+                "coordinate_source": sample.get("coordinateSource"),
+                "coordinate_source_url": sample.get("coordinateSourceUrl"),
+                "elevation_source": sample.get("elevationSource"),
+                "elevation_source_url": sample.get("elevationSourceUrl"),
+                "elevation_accuracy": sample.get("elevationAccuracy"),
+            },
+            "data_by_model": data_by_model,
+        }
+
+    failed_count = len(errors)
+    status = "error" if successes == 0 else "partial" if failed_count else "ok"
+    http_status = 502 if successes == 0 else 200
+    payload = {
+        "schema_version": "2.0",
+        "mode": "live",
+        "status": status,
+        "format": output_format,
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "mountain": {
+            "id": mountain["id"],
+            "name": mountain["name"],
+            "latitude": mountain["latitude"],
+            "longitude": mountain["longitude"],
+            "summit_elevation_m": mountain["summitElevationM"],
+            "timezone": mountain.get("timezone", "UTC"),
+        },
+        "samples": sample_ids,
+        "forecast_days": forecast_days,
+        "models": model_ids,
+        "data_by_sample": data_by_sample,
+        "errors": errors,
+    }
+    return build_json_response(
+        http_status,
+        payload,
+        cache_seconds=V2_CACHE_SECONDS if successes else 0,
     )

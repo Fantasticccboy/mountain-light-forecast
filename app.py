@@ -10,13 +10,14 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from mlf.api_routes import live_response, v2_forecast_response, v2_live_response  # noqa: E402
+from mlf.api_routes import live_response, v2_forecast_response, v2_live_response, v2_samples_response  # noqa: E402
 from mlf.http_responses import build_json_response  # noqa: E402
 
 ROUTES = {
     "/api/live": live_response,
     "/api/v2/live": v2_live_response,
     "/api/v2/forecast": v2_forecast_response,
+    "/api/v2/samples": v2_samples_response,
 }
 
 

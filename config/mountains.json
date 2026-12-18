@@ -32,7 +32,69 @@
       "mountainForecast": {
         "slug": "Kawagebo",
         "elevations": [2000, 3000, 4000, 5000, 6000, 6740]
-      }
+      },
+      "samples": [
+        {
+          "id": "feilaisi",
+          "name": "飞来寺观景台",
+          "latitude": 28.4412,
+          "longitude": 98.87618,
+          "elevationM": 3450,
+          "coordinateSource": "OpenStreetMap feature via Mapcarta",
+          "coordinateSourceUrl": "https://mapcarta.com/N3154070663",
+          "elevationSource": "Travel guide estimate",
+          "elevationSourceUrl": "https://gowesternchina.com/attractions/feilai-temple-viewing-platform-meili-snow-mountain",
+          "elevationAccuracy": "approximate"
+        },
+        {
+          "id": "kawagebo",
+          "name": "卡瓦格博主峰",
+          "latitude": 28.438631,
+          "longitude": 98.684911,
+          "elevationM": 6740,
+          "coordinateSource": "Peakbagger WGS84 coordinates",
+          "coordinateSourceUrl": "https://www.peakbagger.com/peak.aspx?pid=6530",
+          "elevationSource": "Peakbagger peak elevation",
+          "elevationSourceUrl": "https://www.peakbagger.com/peak.aspx?pid=6530",
+          "elevationAccuracy": "reported"
+        },
+        {
+          "id": "valley",
+          "name": "明永河下游河谷候选点",
+          "latitude": 28.46,
+          "longitude": 98.8,
+          "elevationM": 2245,
+          "coordinateSource": "Downstream river sampling location in published study",
+          "coordinateSourceUrl": "https://www.mdpi.com/2073-4441/16/7/937",
+          "elevationSource": "Downstream river sampling location in published study",
+          "elevationSourceUrl": "https://www.mdpi.com/2073-4441/16/7/937",
+          "elevationAccuracy": "approximate; Mingyong River downstream, not verified as Lancang mainstem"
+        },
+        {
+          "id": "mountain_north",
+          "name": "Cogar Lapka 北部代表峰",
+          "latitude": 28.5128,
+          "longitude": 98.6065,
+          "elevationM": 6509,
+          "coordinateSource": "OpenStreetMap feature via Mapcarta",
+          "coordinateSourceUrl": "https://mapcarta.com/N3213727595",
+          "elevationSource": "OpenStreetMap feature via Mapcarta",
+          "elevationSourceUrl": "https://mapcarta.com/N3213727595",
+          "elevationAccuracy": "reported"
+        },
+        {
+          "id": "mountain_south",
+          "name": "缅茨姆南部代表峰",
+          "latitude": 28.3347,
+          "longitude": 98.75,
+          "elevationM": 6054,
+          "coordinateSource": "OpenStreetMap feature via Mapcarta",
+          "coordinateSourceUrl": "https://mapcarta.com/N3213731835",
+          "elevationSource": "OpenStreetMap feature via Mapcarta",
+          "elevationSourceUrl": "https://mapcarta.com/N3213731835",
+          "elevationAccuracy": "reported"
+        }
+      ]
     }
   ]
 }

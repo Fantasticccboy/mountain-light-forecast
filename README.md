@@ -50,7 +50,7 @@ GET https://mountain-light-forecast.vercel.app/api/live?mountain=meili&elevation
 
 ## V2 单模型接口
 
-V2 以新路径逐步上线，`/api/live` 保持 V1 契约。当前已提供按模型单独抓取的底层接口，适用于模型字段与性能实测：
+V2 使用独立路径，`/api/live` 保持 V1 契约。单模型接口和多模型接口均已完成生产验收：
 
 ```text
 GET /api/v2/forecast?mountain=meili&model=ecmwf_ifs025&elevation=6740
@@ -76,7 +76,23 @@ GET /api/v2/live?mountain=meili&format=ai&models=ecmwf_ifs,ecmwf_ifs025
 - `full` 保留每个模型返回的完整逐小时数据；`ai` 保留完整有效时间序列及精选云量、温度、降水、风、辐射与 700/500hPa 字段，并列出为精简格式省略的字段
 - 单模型失败时其他模型数据仍返回，整体 `status` 为 `partial`；全部失败返回 502
 - 支持 `elevation`、`forecast_days`、`pressure_levels`，缓存 10 分钟
-- Vercel 使用统一 WSGI 入口 `app:application`：`/api/live`、`/api/v2/forecast` 与 `/api/v2/live` 在同一入口内分发，避免 V2 请求被 V1 handler 接管；`api/` 下 handler 保留为本地/兼容入口
+- Vercel 使用统一 WSGI 入口 `app:application`：`/api/live`、`/api/v2/forecast`、`/api/v2/live` 与 `/api/v2/samples` 在同一入口内分发，避免 V2 请求被 V1 handler 接管；`api/` 下 handler 保留为本地/兼容入口
+
+## V2 固定采样点接口
+
+`/api/v2/samples` 按采样点与模型批量请求梅里雪山预报：
+
+```text
+GET /api/v2/samples?mountain=meili&samples=feilaisi,kawagebo&format=full
+GET /api/v2/samples?mountain=meili&samples=valley&models=ecmwf_ifs025&format=ai&forecast_days=1
+```
+
+- `samples` 为必填逗号分隔 ID，支持 `feilaisi`、`kawagebo`、`valley`、`mountain_north`、`mountain_south`；重复 ID 会去重
+- 默认使用已启用的四个确定性模型，`models` 可用于指定子集；每次采样点数×模型数最多为 8
+- `format` 支持 `full` 和 `ai`，默认 `full`；`forecast_days` 为 1–10，默认 7；`pressure_levels=false` 可关闭气压层
+- 响应在 `data_by_sample` 下再按 `data_by_model` 分组，包含坐标/海拔来源、实际网格、返回海拔和逐模型重复网格标记
+- 单项上游失败会返回部分成功数据和错误清单；全部失败返回 502；成功缓存 10 分钟
+- `valley` 当前代表明永河下游候选点，来源资料未确认其位于澜沧江主河道
 
 ## 开发
 
@@ -92,3 +108,8 @@ PYTHONPATH=src python -m mlf.build --out build/preview --raw-dir build/raw
 - 若推送 `gh-pages` 报 403，到仓库 Settings → Actions → General → Workflow permissions 开启 Read and write permissions
 - 原始上游响应作为 Actions artifact 保留 15 天（`raw-<run_id>`）
 - 预报数据仅供参考，山地活动请以官方气象预警为准
+
+## 计划与进度
+
+- [V2 现状与后续路线](docs/plans/2026-12-18-v2-roadmap.md)
+- [V1 第一期实施计划与验收记录](docs/plans/2026-12-18-phase1-api.md)

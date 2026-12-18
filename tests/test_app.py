@@ -143,6 +143,114 @@ def test_v2_live_validates_format_and_forecast_window():
     assert body["error"] == "invalid_forecast_days"
 
 
+def test_v2_samples_returns_grouped_data_and_marks_duplicate_grids_in_request_order():
+    def fetch(mountain, model_id, **kwargs):
+        return {
+            "status": "ok",
+            "model": model_id,
+            "requested_latitude": mountain["latitude"],
+            "requested_longitude": mountain["longitude"],
+            "requested_elevation_m": kwargs["elevation_m"],
+            "grid_latitude": 28.5,
+            "grid_longitude": 98.75,
+            "returned_elevation_m": kwargs["elevation_m"] + 2,
+            "hourly": {"time": ["t0"], "temperature_2m": [-5]},
+            "missing_fields": {},
+        }
+
+    with patch("mlf.api_routes.fetch_model_forecast", side_effect=fetch) as mock_fetch:
+        status, headers, body = _call(
+            "/api/v2/samples",
+            "mountain=meili&samples=feilaisi,kawagebo&models=ecmwf_ifs025&format=full",
+        )
+
+    assert status.startswith("200")
+    assert body["schema_version"] == "2.0"
+    assert body["mode"] == "live"
+    assert body["status"] == "ok"
+    assert body["samples"] == ["feilaisi", "kawagebo"]
+    feilaisi = body["data_by_sample"]["feilaisi"]
+    kawagebo = body["data_by_sample"]["kawagebo"]
+    assert feilaisi["sample"]["requested_latitude"] == 28.4412
+    assert feilaisi["data_by_model"]["ecmwf_ifs025"]["grid_duplicate_of"] is None
+    assert kawagebo["data_by_model"]["ecmwf_ifs025"]["grid_duplicate_of"] == "feilaisi"
+    assert kawagebo["data_by_model"]["ecmwf_ifs025"]["grid_key"] == "ecmwf_ifs025:28.50000:98.75000"
+    assert mock_fetch.call_count == 2
+    assert "s-maxage=600" in headers["Cache-Control"]
+
+
+def test_v2_samples_builds_ai_view_and_preserves_hourly_time_axis():
+    fixture = {
+        "status": "ok",
+        "model": "ecmwf_ifs025",
+        "grid_latitude": 28.5,
+        "grid_longitude": 98.75,
+        "hourly": {"time": ["t0", "t1"], "temperature_2m": [-5, -6], "visibility": [10000, 9000]},
+        "missing_fields": {"visibility": "unsupported_by_model"},
+    }
+    with patch("mlf.api_routes.fetch_model_forecast", return_value=fixture) as fetch:
+        status, _, body = _call(
+            "/api/v2/samples",
+            "mountain=meili&samples=valley&models=ecmwf_ifs025&format=ai&forecast_days=1&pressure_levels=false",
+        )
+
+    assert status.startswith("200")
+    model = body["data_by_sample"]["valley"]["data_by_model"]["ecmwf_ifs025"]
+    assert model["hourly"]["time"] == ["t0", "t1"]
+    assert model["hourly"]["temperature_2m"] == [-5, -6]
+    assert "visibility" not in model["hourly"]
+    assert model["omitted_fields"] == ["visibility"]
+    assert fetch.call_args.args[0]["latitude"] == 28.46
+    assert fetch.call_args.kwargs["elevation_m"] == 2245
+    assert fetch.call_args.kwargs["forecast_days"] == 1
+    assert fetch.call_args.kwargs["include_pressure_levels"] is False
+
+
+def test_v2_samples_isolates_failures_and_returns_502_when_every_fetch_fails():
+    def fetch(mountain, model_id, **kwargs):
+        if mountain["latitude"] == 28.438631:
+            raise RuntimeError("upstream unavailable")
+        return {"status": "ok", "model": model_id, "grid_latitude": 28.5, "grid_longitude": 98.75,
+                "hourly": {"time": ["t"]}, "missing_fields": {}}
+
+    with patch("mlf.api_routes.fetch_model_forecast", side_effect=fetch):
+        status, _, body = _call(
+            "/api/v2/samples",
+            "mountain=meili&samples=feilaisi,kawagebo&models=ecmwf_ifs025",
+        )
+    assert status.startswith("200")
+    assert body["status"] == "partial"
+    assert body["data_by_sample"]["kawagebo"]["data_by_model"]["ecmwf_ifs025"]["status"] == "error"
+    assert body["errors"][0]["sample"] == "kawagebo"
+
+    with patch("mlf.api_routes.fetch_model_forecast", side_effect=RuntimeError("offline")):
+        status, headers, body = _call(
+            "/api/v2/samples",
+            "mountain=meili&samples=feilaisi&models=ecmwf_ifs025",
+        )
+    assert status.startswith("502")
+    assert body["status"] == "error"
+    assert headers["Cache-Control"] == "no-store"
+
+
+def test_v2_samples_rejects_invalid_requests_before_fetching():
+    cases = [
+        ("mountain=meili", 400, "missing_samples"),
+        ("mountain=meili&samples=unknown", 404, "unknown_sample"),
+        ("mountain=meili&samples=feilaisi&models=unknown", 404, "unknown_model"),
+        ("mountain=meili&samples=feilaisi&models=ecmwf_aifs025", 409, "model_not_enabled"),
+        ("mountain=meili&samples=feilaisi&format=compact", 400, "invalid_format"),
+        ("mountain=meili&samples=feilaisi&forecast_days=11", 400, "invalid_forecast_days"),
+        ("mountain=meili&samples=feilaisi,kawagebo,valley&models=ecmwf_ifs,ecmwf_ifs025,gfs_global", 400, "too_many_requests"),
+    ]
+    with patch("mlf.api_routes.fetch_model_forecast") as fetch:
+        for query, expected_status, expected_error in cases:
+            status, _, body = _call("/api/v2/samples", query)
+            assert status.startswith(str(expected_status))
+            assert body["error"] == expected_error
+        fetch.assert_not_called()
+
+
 def test_unified_app_returns_404_for_unknown_path():
     status, _, body = _call("/api/v2/anything")
     assert status.startswith("404")
