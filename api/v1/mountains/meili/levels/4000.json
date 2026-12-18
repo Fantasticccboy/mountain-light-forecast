@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
-  "runId": "20261218T0547Z",
-  "generatedAt": "2026-12-18T05:47:34Z",
+  "runId": "20261218T0551Z",
+  "generatedAt": "2026-12-18T05:51:14Z",
   "mountain": {
     "id": "meili",
     "name": "梅里雪山",
@@ -15,7 +15,7 @@
   "sources": {
     "ecmwf": {
       "status": "ok",
-      "fetchedAt": "2026-12-18T05:47:36Z",
+      "fetchedAt": "2026-12-18T05:51:16Z",
       "model": "ecmwf_ifs025",
       "elevationM": 4000,
       "grid": {
@@ -6592,7 +6592,7 @@
     "mountainForecast": {
       "status": "ok",
       "elevationM": 4000,
-      "fetchedAt": "2026-12-18T05:47:37Z",
+      "fetchedAt": "2026-12-18T05:51:17Z",
       "sourceUrl": "https://www.mountain-forecast.com/peaks/Kawagebo/forecasts/4000",
       "forecastUpdatedAt": null,
       "periods": [
