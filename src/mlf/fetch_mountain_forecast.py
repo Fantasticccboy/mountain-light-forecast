@@ -91,6 +91,7 @@ def parse_forecast_html(html: str) -> list[dict]:
     ]
     if not days:
         raise ValueError("no forecast days found")
+    first_forecast_day = date.fromisoformat(days[0])
 
     columns = {}
     for name in TEXT_ROWS:
@@ -122,7 +123,7 @@ def parse_forecast_html(html: str) -> list[dict]:
         wind_speed, wind_direction = _parse_wind(text("wind"))
         periods.append(
             {
-                "date": days[min(i // 3, len(days) - 1)],
+                "date": (first_forecast_day + timedelta(days=i // 3)).isoformat(),
                 "period": period,
                 "hourLocal": PERIOD_HOURS[period],
                 "phrase": text("phrases") or None,

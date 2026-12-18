@@ -111,6 +111,22 @@ def test_parse_forecast_html_uses_local_day_when_source_date_label_is_missing():
     assert periods[0]["date"] == "2026-12-19"
 
 
+def test_parse_forecast_html_advances_dates_for_each_three_period_group():
+    html = MINIMAL_HTML.replace(
+        '<td data-date="2026-12-18">Saturday 19</td>',
+        '<td data-date="2026-12-18">Saturday 19</td><td data-date="2026-12-18"></td>',
+    ).replace(
+        '<td data-hour="14">PM</td>\n  </tr>\n  <tr class="forecast-table__row" data-row="phrases">',
+        '<td data-hour="14">PM</td><td data-hour="20">night</td><td data-hour="8">AM</td>'
+        '<td data-hour="14">PM</td>\n  </tr>\n  <tr class="forecast-table__row" data-row="phrases">',
+    )
+
+    periods = parse_forecast_html(html)
+
+    assert periods[1]["date"] == "2026-12-19"
+    assert periods[4]["date"] == "2026-12-20"
+
+
 def test_parse_forecast_html_requires_table():
     with pytest.raises(ValueError, match="forecast table not found"):
         parse_forecast_html("<html><body>blocked</body></html>")
