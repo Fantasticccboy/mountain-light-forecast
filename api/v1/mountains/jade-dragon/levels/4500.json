@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
-  "runId": "20261218T0551Z",
-  "generatedAt": "2026-12-18T05:51:14Z",
+  "runId": "20261218T0645Z",
+  "generatedAt": "2026-12-18T06:45:00Z",
   "mountain": {
     "id": "jade-dragon",
     "name": "玉龙雪山",
@@ -15,7 +15,7 @@
   "sources": {
     "ecmwf": {
       "status": "ok",
-      "fetchedAt": "2026-12-18T05:51:14Z",
+      "fetchedAt": "2026-12-18T06:45:00Z",
       "model": "ecmwf_ifs025",
       "elevationM": 4500,
       "grid": {
