@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
-  "runId": "20261222T1827Z",
-  "generatedAt": "2026-12-22T18:27:28Z",
+  "runId": "20261223T0353Z",
+  "generatedAt": "2026-12-23T03:53:44Z",
   "retentionDays": 15,
   "sources": {
     "ecmwf": {
