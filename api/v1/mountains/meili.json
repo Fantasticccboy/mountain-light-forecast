@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
-  "runId": "20261223T0353Z",
-  "generatedAt": "2026-12-23T03:53:44Z",
+  "runId": "20261223T1821Z",
+  "generatedAt": "2026-12-23T18:21:35Z",
   "mountain": {
     "id": "meili",
     "name": "梅里雪山",
@@ -14,67 +14,67 @@
   "elevations": [
     {
       "elevationM": 2000,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "ok",
       "dataUrl": "api/v1/mountains/meili/levels/2000.json"
     },
     {
       "elevationM": 2500,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "not_available",
       "dataUrl": "api/v1/mountains/meili/levels/2500.json"
     },
     {
       "elevationM": 3000,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "ok",
       "dataUrl": "api/v1/mountains/meili/levels/3000.json"
     },
     {
       "elevationM": 3500,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "not_available",
       "dataUrl": "api/v1/mountains/meili/levels/3500.json"
     },
     {
       "elevationM": 4000,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "ok",
       "dataUrl": "api/v1/mountains/meili/levels/4000.json"
     },
     {
       "elevationM": 4500,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "not_available",
       "dataUrl": "api/v1/mountains/meili/levels/4500.json"
     },
     {
       "elevationM": 5000,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "ok",
       "dataUrl": "api/v1/mountains/meili/levels/5000.json"
     },
     {
       "elevationM": 5500,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "not_available",
       "dataUrl": "api/v1/mountains/meili/levels/5500.json"
     },
     {
       "elevationM": 6000,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "ok",
       "dataUrl": "api/v1/mountains/meili/levels/6000.json"
     },
     {
       "elevationM": 6500,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "not_available",
       "dataUrl": "api/v1/mountains/meili/levels/6500.json"
     },
     {
       "elevationM": 6740,
-      "ecmwf": "ok",
+      "ecmwf": "stale",
       "mountainForecast": "ok",
       "dataUrl": "api/v1/mountains/meili/levels/6740.json"
     }

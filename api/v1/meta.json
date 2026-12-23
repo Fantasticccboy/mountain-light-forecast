@@ -1,16 +1,21 @@
 {
   "schemaVersion": "1.0",
-  "runId": "20261223T0353Z",
-  "generatedAt": "2026-12-23T03:53:44Z",
+  "runId": "20261223T1821Z",
+  "generatedAt": "2026-12-23T18:21:35Z",
   "retentionDays": 15,
   "sources": {
     "ecmwf": {
-      "status": "ok",
+      "status": "stale",
       "mountains": {
         "jade-dragon": "ok",
-        "meili": "ok"
+        "meili": "stale"
       },
-      "errors": []
+      "errors": [
+        {
+          "mountain": "meili",
+          "error": "Open-Meteo request failed: HTTPSConnectionPool(host='api.open-meteo.com', port=443): Read timed out. (read timeout=60)"
+        }
+      ]
     },
     "mountainForecast": {
       "status": "ok",

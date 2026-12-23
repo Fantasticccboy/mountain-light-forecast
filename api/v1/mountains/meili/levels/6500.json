@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
-  "runId": "20261223T0353Z",
-  "generatedAt": "2026-12-23T03:53:44Z",
+  "runId": "20261223T1821Z",
+  "generatedAt": "2026-12-23T18:21:35Z",
   "mountain": {
     "id": "meili",
     "name": "梅里雪山",
@@ -14,14 +14,14 @@
   "elevationM": 6500,
   "sources": {
     "ecmwf": {
-      "status": "ok",
+      "status": "stale",
       "fetchedAt": "2026-12-23T03:53:46Z",
       "model": "ecmwf_ifs025",
       "elevationM": 6500,
       "grid": {
         "latitude": 28.5,
         "longitude": 98.75,
-        "timezone": "Asia/Shanghai"
+        "timezone": null
       },
       "hourlyUnits": {
         "time": "iso8601",
