@@ -2,6 +2,11 @@
   "retentionDays": 15,
   "snapshots": [
     {
+      "runId": "20261230T1850Z",
+      "date": "2026-12-31",
+      "generatedAt": "2026-12-30T18:50:03Z"
+    },
+    {
       "runId": "20261230T0358Z",
       "date": "2026-12-30",
       "generatedAt": "2026-12-30T03:58:32Z"
